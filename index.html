@@ -167,7 +167,7 @@ html.pf #pfBtns{display:flex;position:fixed;right:8px;bottom:8px;z-index:45;gap:
  <h2 id="sigTitle">✍️ Signatures</h2><p class="sub">Signe au doigt dans le cadre. Les deux signatures sont obligatoires pour exporter ; elles s’ajoutent dans une bande sous la photo, sur le PNG et le PDF.</p>
  <div class="sigs">
   <div class="sigb"><b>Conducteur de travaux</b><input id="sgNcond" type="text" placeholder="Nom du conducteur de travaux" autocomplete="off"><canvas id="sgPcond" width="900" height="300"></canvas><div class="row"><span>Signe dans le cadre</span><button class="btn del" type="button" data-clr="cond">Effacer</button></div></div>
-  <div class="sigb"><b>Client</b><input id="sgNcli" type="text" placeholder="Nom du client" autocomplete="off"><canvas id="sgPcli" width="900" height="300"></canvas><div class="row"><span>Signe dans le cadre</span><button class="btn del" type="button" data-clr="cli">Effacer</button></div></div>
+  <div class="sigb"><b>Client</b><input id="sgNcli" type="text" placeholder="Nom du client" autocomplete="off"><canvas id="sgPcli" width="900" height="300"></canvas><div class="row"><span>Signe dans le cadre</span><button class="btn del" type="button" data-clr="cli">Effacer</button></div><label id="sgRemoteBox" hidden style="display:flex;gap:10px;align-items:center;margin-top:8px;font-weight:700;cursor:pointer"><input type="checkbox" id="sgRemote" style="width:22px;height:22px;flex:none">Le client signera à distance (lien envoyé depuis le suivi)</label></div>
  </div>
  <div class="foot"><button class="btn main" id="sgDone" type="button">✓ Terminé</button></div>
 </div></div>
@@ -314,11 +314,15 @@ $('sel').addEventListener('input',e=>{const s=S.sel;if(!s)return;const ta=e.targ
 // ---------- signatures (conducteur de travaux + client), dans une bande sous la photo à l'export ----------
 const SIG={cond:{t:'Conducteur de travaux',has:false},cli:{t:'Client',has:false},date:''};
 const sigName=k=>$('sgN'+k).value.trim();
-const sigOn=()=>SIG.cond.has||SIG.cli.has;// la bande n'apparaît que si quelqu'un a signé (les noms sont pré-remplis)
+const sigOn=()=>SIG.cond.has||SIG.cli.has||sigDistant();
+const sigDistant=()=>{const c=document.getElementById('sgRemote');return !!(c&&c.checked);};
+// signature par défaut du conducteur, transmise par l'appli
+let MINE='';function sigMine(){if(!MINE||SIG.cond.has)return;const im=new Image();im.onload=()=>{if(SIG.cond.has)return;const c=$('sgPcond'),k=Math.min((c.width-40)/im.width,(c.height-30)/im.height),w=im.width*k,h=im.height*k;c.getContext('2d').drawImage(im,(c.width-w)/2,(c.height-h)/2,w,h);SIG.cond.has=true;sigBtn();};im.src=MINE;}
+// la bande n'apparaît que si quelqu'un a signé (les noms sont pré-remplis)
 // nom du conducteur transmis par l'appli Suivi Chantier (?conducteur=…) ; nom du client recopié depuis la case du haut
 const COND=(new URLSearchParams(location.search).get('conducteur')||'').trim();let lastCli='';
 function sigClear(k){const c=$('sgP'+k);c.getContext('2d').clearRect(0,0,c.width,c.height);SIG[k].has=false;}
-function sigReset(){['cond','cli'].forEach(k=>sigClear(k));$('sgNcond').value=COND;lastCli=$('mCli').value.trim();$('sgNcli').value=lastCli;SIG.date='';sigBtn();}
+function sigReset(){['cond','cli'].forEach(k=>sigClear(k));$('sgNcond').value=COND;lastCli=$('mCli').value.trim();$('sgNcli').value=lastCli;SIG.date='';{const c=$('sgRemote');if(c)c.checked=false;}sigBtn();sigMine();}
 $('mCli').addEventListener('input',()=>{const v=$('mCli').value.trim(),s=$('sgNcli');if(s.value.trim()===lastCli)s.value=v;lastCli=v;});
 ['mAff','mCli'].forEach(id=>$(id).addEventListener('input',()=>$(id).classList.remove('bad')));
 // État du PDL : un choix obligatoire, affiché dans la bande du bas à l'export.
@@ -335,7 +339,7 @@ function metaOk(){let bad=null;['mAff','mCli'].forEach(id=>{const x=$(id),e=!x.v
  if(bad){alert('Renseigne le code affaire et le nom du client avant d’exporter.');bad.scrollIntoView({behavior:'smooth',block:'center'});bad.focus();return false;}
  if(!etat()){$('etat').classList.add('bad');alert('Coche l’état du PDL (posé, en cours de pose ou non posé) avant d’exporter.');$('etat').scrollIntoView({behavior:'smooth',block:'center'});return false;}
  // Les deux signatures (et les noms) sont obligatoires.
- const miss=['cond','cli'].filter(k=>!SIG[k].has||!sigName(k));
+ const miss=['cond','cli'].filter(k=>!(k==='cli'&&sigDistant())&&(!SIG[k].has||!sigName(k)));
  if(miss.length){alert('Les deux signatures sont obligatoires avant d’exporter : '+miss.map(k=>SIG[k].t.toLowerCase()+(SIG[k].has?' (nom manquant)':'')).join(' et ')+'.');$('sigModal').hidden=false;return false;}
  if(!SIG.date){const d=new Date();SIG.date=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();}
  return true;}
@@ -348,6 +352,7 @@ function sigBtn(){$('bSig').innerHTML=sigOn()?'✍️ Signatures ✓':'✍️ Si
  $('sgN'+k).addEventListener('input',sigBtn);});
 $('sigModal').addEventListener('click',e=>{const b=e.target.closest('[data-clr]');if(b){sigClear(b.dataset.clr);sigBtn();}});
 $('bSig').onclick=()=>{$('sigModal').hidden=false;};
+{const c=$('sgRemote');if(c)c.onchange=()=>{if(c.checked)sigClear('cli');$('sgPcli').style.opacity=c.checked?'.35':'';$('sgPcli').style.pointerEvents=c.checked?'none':'';setDirty(true);sigBtn();};}
 $('sgDone').onclick=()=>{const d=new Date();SIG.date=sigOn()?String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear():'';$('sigModal').hidden=true;sigBtn();};
 const sigH=()=>Math.round(Math.max(S.W*0.16,260)),etatH=()=>Math.round(sigH()*0.3);
 const bandH=()=>sigH()+(etat()?etatH():0);
@@ -362,6 +367,7 @@ function drawBand(ctx,y0){const W=S.W,bh=bandH();ctx.fillStyle='#fff';ctx.fillRe
  ['cond','cli'].forEach((k,i)=>{const x=m+i*(bw+m),y=y0+m,nm=sigName(k);ctx.strokeStyle='#9aa8a0';ctx.lineWidth=Math.max(1,h*0.008);rrect(ctx,x,y,bw,h,h*0.04);ctx.stroke();
   ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#073b2a';ctx.font='bold '+fs+'px Arial';ctx.fillText(SIG[k].t,x+fs*0.6,y+fs*0.5,bw-fs*1.2);
   ctx.fillStyle='#17201c';ctx.font=(fs*0.85)+'px Arial';ctx.fillText(nm+(SIG.date?(nm?' — ':'')+'le '+SIG.date:''),x+fs*0.6,y+fs*1.75,bw-fs*1.2);
+  if(k==='cli'&&sigDistant()&&!SIG[k].has){ctx.fillStyle='#5b6b63';ctx.font='italic '+(fs*0.95)+'px Arial';ctx.fillText('Signature à distance',x+fs*0.6,y+fs*3.4,bw-fs*1.2);}
   if(SIG[k].has){const src=$('sgP'+k),sx=x+fs*0.6,sy=y+fs*3,sw=bw-fs*1.2,sh=h-fs*3.4,s=Math.min(sw/src.width,sh/src.height);ctx.drawImage(src,sx+(sw-src.width*s)/2,sy+(sh-src.height*s)/2,src.width*s,src.height*s);}});}
 // ---------- export ----------
 function full(){const c=document.createElement('canvas');const band=(sigOn()||etat())?bandH():0;c.width=S.W;c.height=S.H+band;const g=c.getContext('2d');paint(g,false);if(band)drawBand(g,S.H);return c;}
@@ -378,18 +384,18 @@ function loadImg(src){return new Promise((ok,ko)=>{const im=new Image();im.onloa
 async function restore(d){const im=await loadImg(d.img);const s=d.s||{};
  S.img=im;S.W=im.naturalWidth;S.H=im.naturalHeight;S.name='';Object.assign(S,{local:s.local||null,pdl:s.pdl||null,bends:Array.isArray(s.bends)?s.bends:[],len:Object.assign({text:'',dx:null,dy:null},s.len||{}),texts:Array.isArray(s.texts)?s.texts:[],sel:null,mode:'',undo:[]});
  $('len').value=S.len.text||'';$('bUndo').disabled=true;if(d.aff)$('mAff').value=d.aff;if(d.cli)$('mCli').value=d.cli;sigReset();
- const g=d.sig||{};for(const k of ['cond','cli']){const x=g[k]||{};if(x.name!=null)$('sgN'+k).value=x.name;if(x.img){try{const si=await loadImg(x.img);const c=$('sgP'+k);c.getContext('2d').drawImage(si,0,0,c.width,c.height);SIG[k].has=true;}catch(e){}}}
- SIG.date=sigOn()?String(g.date||''):'';sigBtn();setEtat(ETATS[d.etat]?d.etat:'');setPelle(PELLES[d.pelle]?d.pelle:'');
+ const g=d.sig||{};for(const k of ['cond','cli']){const x=g[k]||{};if(x.name!=null)$('sgN'+k).value=x.name;if(x.img){try{const si=await loadImg(x.img);const c=$('sgP'+k);c.getContext('2d').clearRect(0,0,c.width,c.height);c.getContext('2d').drawImage(si,0,0,c.width,c.height);SIG[k].has=true;}catch(e){}}}
+ {const c=$('sgRemote');if(c)c.checked=!!g.remote;}SIG.date=sigOn()?String(g.date||''):'';sigBtn();setEtat(ETATS[d.etat]?d.etat:'');setPelle(PELLES[d.pelle]?d.pelle:'');
  $('drop').hidden=true;$('tools').hidden=false;$('wrap').hidden=false;$('sel').hidden=false;$('zbar').hidden=false;fit();ui();}
 function buildData(){const s=Math.min(1,1600/Math.max(S.W,S.H)),k=v=>v==null?v:v*s;const c=document.createElement('canvas');c.width=Math.round(S.W*s);c.height=Math.round(S.H*s);c.getContext('2d').drawImage(S.img,0,0,c.width,c.height);
  const pt=m=>m?Object.assign({},m,{x:m.x*s,y:m.y*s,lx:k(m.lx),ly:k(m.ly),hw:k(m.hw),hh:k(m.hh),sc:undefined}):null;
- const sig={date:SIG.date};['cond','cli'].forEach(q=>{sig[q]={name:$('sgN'+q).value,img:SIG[q].has?$('sgP'+q).toDataURL('image/png'):''};});
+ const sig={date:SIG.date};['cond','cli'].forEach(q=>{sig[q]={name:$('sgN'+q).value,img:SIG[q].has?$('sgP'+q).toDataURL('image/png'):''};});if(sigDistant())sig.remote=true;
  return {v:1,tool:'pdl',savedAt:Date.now(),aff:$('mAff').value,cli:$('mCli').value,etat:etat(),pelle:pelleVal(),img:c.toDataURL('image/jpeg',0.8),sig,
   s:{local:pt(S.local),pdl:pt(S.pdl),bends:S.bends.map(b=>({x:b.x*s,y:b.y*s})),len:{text:S.len.text,dx:k(S.len.dx),dy:k(S.len.dy)},texts:S.texts.map(t=>Object.assign({},t,{x:t.x*s,y:t.y*s,ax:k(t.ax),ay:k(t.ay)}))}};}
 function outJpeg(){const f=full(),s=Math.min(1,2000/Math.max(f.width,f.height));let c=f;if(s<1){c=document.createElement('canvas');c.width=Math.round(f.width*s);c.height=Math.round(f.height*s);c.getContext('2d').drawImage(f,0,0,c.width,c.height);}return new Promise(ok=>c.toBlob(ok,'image/jpeg',0.88));}
 $('bSave').onclick=async()=>{if(!metaOk())return;const b=$('bSave');b.disabled=true;b.textContent='⏳ Enregistrement…';const slow=setTimeout(()=>{b.textContent='⏳ Envoi en cours… connexion lente';},30000);
  try{S.sel=null;draw();const blob=await outJpeg();const data=buildData();
-  await new Promise((ok,ko)=>{pendingSave={ok,ko};toParent({type:'save',file:{name:fname('jpg'),blob},data,summary:lenText()?'Longueur '+lenText():''});setTimeout(()=>{const er=new Error('lent');er.lent=true;ko(er);},360000);});
+  await new Promise((ok,ko)=>{pendingSave={ok,ko};toParent({type:'save',file:{name:fname('jpg'),blob},data,distance:sigDistant()&&!SIG.cli.has,summary:lenText()?'Longueur '+lenText():''});setTimeout(()=>{const er=new Error('lent');er.lent=true;ko(er);},360000);});
   setDirty(false);
  }catch(e){if(e&&e.lent)alert('Connexion lente : l’envoi n’a pas été confirmé au bout de 6 minutes.\nVérifie dans le suivi si la photo est arrivée avant de réessayer, pour ne pas l’enregistrer deux fois.');else alert('Pas enregistré dans le suivi : '+(e.message||e)+'\nRéessaie.');}finally{clearTimeout(slow);pendingSave=null;b.disabled=false;b.innerHTML='💾 Enregistrer<span class="lg"> dans le suivi</span>';}};
 window.addEventListener('message',e=>{if(!parentOrigin||e.source!==window.parent||e.origin!==parentOrigin)return;const d=e.data||{};if(d.sc!=='suivi'||!pendingSave)return;if(d.type==='saved')pendingSave.ok();if(d.type==='error')pendingSave.ko(new Error(d.message||'erreur inconnue'));});
@@ -401,9 +407,10 @@ if(EMBED){$('bSave').hidden=false;document.querySelector('header p').textContent
    window.addEventListener('message',h);ping();});
   if(msg.timeout){/* 10/11/2026 : pas relié à un suivi (ouvert depuis Outils, un raccourci ou l'historique) */$('bSave').hidden=true;document.querySelector('header p').textContent='Relevé libre : exporte en PNG ou en PDF.';const m=document.querySelector('main');if(m&&!document.getElementById('noLink'))m.insertAdjacentHTML('afterbegin','<div id="noLink" style="background:#fff4e0;color:#7a4a00;border:1px solid #f0d49a;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-weight:600;line-height:1.4">⚠️ Pas relié à un suivi : tu peux exporter en PNG ou en PDF. Pour l’enregistrer dans un chantier, ouvre Longueur PDL depuis le suivi, au point « distance TGBT-PDL ».</div>');return;}
   if(msg.mail==='auto'){window.__autoMail=true;window.alert=function(m){toParent({type:'mailfail',title:'Mail Longueur PDL',message:String(m)});};}
+  MINE=String(msg.mysig||'');if(msg.distance)$('sgRemoteBox').hidden=false;
   if(msg.data&&msg.data.img){try{await restore(msg.data);}catch(e){alert('La version enregistrée dans le suivi n’a pas pu être ouverte : '+(e.message||e));}}
   else if(msg.error)alert('La version enregistrée dans le suivi n’a pas pu être ouverte ('+msg.error+').');
-  dirty=true;setDirty(false);try{window.__afterLoad&&window.__afterLoad(msg);}catch(e){}})();}
+  sigMine();dirty=true;setDirty(false);try{window.__afterLoad&&window.__afterLoad(msg);}catch(e){}})();}
 window.addEventListener('beforeunload',e=>{if(EMBED)return;if(S.img&&(S.local||S.pdl||S.texts.length||sigOn())){e.preventDefault();e.returnValue='';}});
 window.__S=S;
 </script>
