@@ -517,8 +517,9 @@ window.__S=S;
  // le suivi répond après les 30 secondes d'attente : on se relie quand même (boutons « Enregistrer » et « Mail », relevé enregistré)
  window.__lateLoad=async function(d){window.__tlate=false;var n=document.getElementById('noLink');if(n)n.remove();$('bSave').hidden=false;var hp=document.querySelector('header p');if(hp)hp.textContent='Relevé du suivi : touche « Enregistrer dans le suivi » quand tu as fini.';
   if(d.mail==='auto')window.__autoMail=true;
+  MINE=String(d.mysig||'');if(d.distance)$('sgRemoteBox').hidden=false;
   if(d.data&&d.data.img&&!S.img){try{await restore(d.data);}catch(e){alert('La version enregistrée dans le suivi n’a pas pu être ouverte : '+(e.message||e));}}
-  dirty=true;setDirty(false);try{window.__afterLoad&&window.__afterLoad(d);}catch(e){}
+  sigMine();dirty=true;setDirty(false);try{window.__afterLoad&&window.__afterLoad(d);}catch(e){}
   if(typeof metaSync==='function')metaSync();};
 })();
 </script>
